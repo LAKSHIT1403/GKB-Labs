@@ -12,6 +12,7 @@ export type Department =
   | "Support"
   | "Leadership";
 
+/** A document as sent to the browser. Access lists stay on the server. */
 export interface KnowledgeDoc {
   id: string;
   source: SourceType;
@@ -24,8 +25,6 @@ export interface KnowledgeDoc {
   author: string;
   lastUpdated: string; // ISO date
   url: string;
-  /** "all" = every pilot user; otherwise a list of allowed emails — the permission-inheritance boundary. */
-  access: "all" | string[];
 }
 
 export interface AnswerTemplate {
@@ -83,9 +82,60 @@ export interface ConversationTurn {
   confidenceScore: number;
   citedDocIds: string[];
   askedAsEmail: string;
+  /** The viewer can no longer see the sources, so the stored answer is withheld. */
+  unavailable: boolean;
 }
 
 export interface QuestionGroup {
   label: string;
   questions: string[];
+}
+
+export type LogLevel = "info" | "warn" | "error";
+
+export interface ActivityLog {
+  id: string;
+  timestamp: string;
+  level: LogLevel;
+  actorEmail: string | null;
+  action: string;
+  detail: string;
+  durationMs: number | null;
+}
+
+export type StorageMode = "supabase" | "demo";
+
+export interface DepartmentSummary {
+  name: Department;
+  description: string;
+  count: number;
+}
+
+export interface SignedOutBootstrap {
+  user: null;
+  mode: StorageMode;
+  demoUsers: PilotUser[];
+}
+
+export interface SignedInBootstrap {
+  user: PilotUser;
+  viewAs: PilotUser;
+  mode: StorageMode;
+  departments: DepartmentSummary[];
+  visibleDocs: number;
+  totalDocs: number;
+  connectors: Connector[];
+  turns: ConversationTurn[];
+  savedTurns: ConversationTurn[];
+  feedbackStats: { total: number; helpful: number };
+  questionGroups: QuestionGroup[];
+}
+
+export type Bootstrap = SignedOutBootstrap | SignedInBootstrap;
+
+export interface AdminData {
+  users: (PilotUser & { visibleDocs: number })[];
+  feedback: FeedbackEntry[];
+  gaps: { id: string; query: string; askedAsEmail: string; timestamp: string }[];
+  logs: ActivityLog[];
 }

@@ -1,21 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
-import { ask } from "@/lib/search";
+import { readBody, readQuery, userRoute } from "@/lib/server/http";
+import { runQuery } from "@/lib/server/service";
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export async function POST(req: NextRequest) {
-  const { query, viewerEmail, contextQuery } = await req.json();
-
-  if (!query || !viewerEmail) {
-    return NextResponse.json({ error: "query and viewerEmail are required" }, { status: 400 });
-  }
-
-  await wait(500 + Math.random() * 400);
-
-  if (query.trim().toLowerCase() === "trigger error") {
-    return NextResponse.json({ error: "Connector sources unreachable" }, { status: 503 });
-  }
-
-  const result = ask(query, viewerEmail, contextQuery);
-  return NextResponse.json(result);
-}
+export const POST = userRoute(async ({ req, store, session, log }) => {
+  const body = await readBody(req);
+  const query = readQuery(body);
+  const context = typeof body.contextQuery === "string" ? body.contextQuery.slice(0, 500) : undefined;
+  const turn = await runQuery("ask", query, session, store, context);
+  log("query.ask", `${turn.confident ? "Answered" : "No confident answer"}: ${query}`);
+  return turn;
+});

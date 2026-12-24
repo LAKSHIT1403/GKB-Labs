@@ -1,20 +1,7 @@
-import { AnswerTemplate, Connector, Department, KnowledgeDoc, PilotUser } from "./types";
+import type { AnswerTemplate, Department, KnowledgeDoc, QuestionGroup } from "../../types";
 
-export const CURRENT_USER = {
-  name: "Ada Chen",
-  email: "ada@gkblabs.com",
-  role: "admin" as const,
-  avatarInitials: "AC",
-};
-
-export const COMPANY = {
-  name: "GKB Labs",
-  founded: "2021",
-  hq: "Austin, TX (remote-first)",
-  mission: "Give every employee one trustworthy place to ask a question and get a cited answer — in seconds.",
-  headcount: 118,
-  stage: "Series B",
-};
+/** `access`: "all", or the emails that can open the document in its source tool. */
+export type SeedDoc = KnowledgeDoc & { access: "all" | string[] };
 
 export const DEPARTMENTS: { name: Department; description: string }[] = [
   { name: "Engineering", description: "Infra, backend, and the connectors/search/RAG pipeline." },
@@ -29,57 +16,17 @@ export const DEPARTMENTS: { name: Department; description: string }[] = [
   { name: "Leadership", description: "Company-wide direction, board updates, and org structure." },
 ];
 
-const minutesAgo = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString();
-
-export const CONNECTORS: Connector[] = [
-  {
-    id: "slack",
-    name: "Slack",
-    status: "connected",
-    lastSynced: minutesAgo(32),
-    itemCount: 4218,
-  },
-  {
-    id: "gdrive",
-    name: "Google Drive",
-    status: "connected",
-    lastSynced: minutesAgo(64),
-    itemCount: 1032,
-  },
-  {
-    id: "github",
-    name: "GitHub",
-    status: "error",
-    lastSynced: minutesAgo(14 * 60),
-    itemCount: 861,
-    errorMessage: "Token expired — reconnect via OAuth to resume sync.",
-  },
-];
-
-export const PILOT_USERS: PilotUser[] = [
-  { id: "u1", name: "Ada Chen", email: "ada@gkblabs.com", role: "admin", department: "Product", title: "Head of Product", lastActive: minutesAgo(3), avatarInitials: "AC" },
-  { id: "u2", name: "Marcus Webb", email: "marcus@gkblabs.com", role: "member", department: "Engineering", title: "Staff Engineer", lastActive: minutesAgo(24), avatarInitials: "MW" },
-  { id: "u3", name: "Priya Raman", email: "priya@gkblabs.com", role: "member", department: "Engineering", title: "Security Engineer", lastActive: minutesAgo(16 * 60), avatarInitials: "PR" },
-  { id: "u4", name: "Sam Okafor", email: "sam@gkblabs.com", role: "member", department: "Engineering", title: "SRE / On-call Lead", lastActive: minutesAgo(50 * 60), avatarInitials: "SO" },
-  { id: "u5", name: "Lena Fischer", email: "lena@gkblabs.com", role: "member", department: "Design", title: "Product Designer", lastActive: null, avatarInitials: "LF" },
-  { id: "u6", name: "Devon Park", email: "devon@gkblabs.com", role: "member", department: "Engineering", title: "Software Engineer", lastActive: minutesAgo(3 * 24 * 60), avatarInitials: "DP" },
-  { id: "u7", name: "Grace Kim", email: "grace@gkblabs.com", role: "member", department: "People", title: "People Ops Lead", lastActive: minutesAgo(45), avatarInitials: "GK" },
-  { id: "u8", name: "Owen Brooks", email: "owen@gkblabs.com", role: "member", department: "Finance & Legal", title: "Finance Manager", lastActive: minutesAgo(5 * 60), avatarInitials: "OB" },
-  { id: "u9", name: "Talia Nunez", email: "talia@gkblabs.com", role: "member", department: "Marketing", title: "Marketing Lead", lastActive: minutesAgo(2 * 24 * 60), avatarInitials: "TN" },
-  { id: "u10", name: "Ravi Shah", email: "ravi@gkblabs.com", role: "member", department: "Sales", title: "Account Executive", lastActive: minutesAgo(8 * 60), avatarInitials: "RS" },
-];
-
 const ADA = "ada@gkblabs.com";
 /** Everyone in Engineering — infra/eng-only content, used to demo permission inheritance. */
-const ENG_ACCESS = [ADA, "marcus@gkblabs.com", "priya@gkblabs.com", "sam@gkblabs.com", "devon@gkblabs.com"];
+const ENG_ACCESS = [ADA, "marcus@gkblabs.com", "priya@gkblabs.com", "sam@gkblabs.com", "devon@gkblabs.com", "kenji@gkblabs.com"];
 const SECURITY_ACCESS = [ADA, "priya@gkblabs.com", "sam@gkblabs.com", "marcus@gkblabs.com"];
 const PEOPLE_ACCESS = [ADA, "grace@gkblabs.com"];
 const FINANCE_ACCESS = [ADA, "owen@gkblabs.com"];
 const MARKETING_ACCESS = [ADA, "talia@gkblabs.com"];
-const SALES_ACCESS = [ADA, "ravi@gkblabs.com"];
-const LEADERSHIP_ACCESS = [ADA];
+const SALES_ACCESS = [ADA, "ravi@gkblabs.com", "hugo@gkblabs.com"];
+const LEADERSHIP_ACCESS = [ADA, "isla@gkblabs.com"];
 
-export const DOCS: KnowledgeDoc[] = [
+export const DOCS: SeedDoc[] = [
   // ---------- Engineering ----------
   {
     id: "d1",
@@ -765,6 +712,12 @@ export const DOCS: KnowledgeDoc[] = [
 
 export const ANSWER_TEMPLATES: AnswerTemplate[] = [
   {
+    keywords: ["rollback", "roll back", "revert"],
+    answer:
+      "Run `./deploy rollback <service>` to return to the last known-good build. It pages the on-call engineer automatically, and database migrations are never reverted for you [1].",
+    docIds: ["d2"],
+  },
+  {
     keywords: ["deploy", "release", "ship", "production", "push"],
     answer:
       "Push to `main` and CI auto-deploys to staging. Production deploys need a manual approval posted in `#deploys` before a release owner promotes the build [1]. If something goes wrong after a deploy, run `./deploy rollback <service>` to revert to the last known-good build — this also pages the on-call engineer automatically [2].",
@@ -988,7 +941,7 @@ export const ANSWER_TEMPLATES: AnswerTemplate[] = [
   },
 ];
 
-export const QUESTION_GROUPS: { label: string; questions: string[] }[] = [
+export const QUESTION_GROUPS: QuestionGroup[] = [
   {
     label: "Engineering",
     questions: [
@@ -1024,4 +977,3 @@ export const QUESTION_GROUPS: { label: string; questions: string[] }[] = [
   },
 ];
 
-export const EXAMPLE_QUESTIONS = QUESTION_GROUPS.flatMap((g) => g.questions);

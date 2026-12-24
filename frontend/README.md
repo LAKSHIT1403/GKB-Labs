@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Knowledge Brain
 
-## Getting Started
+Ask a question, get an answer with its sources, and only ever from documents you're allowed to see.
+Next.js app with its own API, backed by Supabase (Postgres).
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev      # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+It works straight away on built-in demo data, which resets when the server restarts.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Connect Supabase
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. In your Supabase project, open **SQL Editor**, paste all of `../supabase/setup.sql`, and press **Run**.
+2. Go to **Project Settings > API Keys** and copy the **secret** key (`sb_secret_...`).
+3. Put it in `.env.local` after `SUPABASE_SECRET_KEY=` (see `.env.example`), then restart the app.
+4. Open http://localhost:3000/api/health. It should say `"storage":"supabase"`.
 
-## Learn More
+The secret key bypasses row-level security. Keep it on the server and never commit it.
 
-To learn more about Next.js, take a look at the following resources:
+## Commands
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Command | What it does |
+|---|---|
+| `npm run dev` / `build` / `start` | Develop, build, serve |
+| `npm test` | Answer quality and permission tests |
+| `npm run typecheck` / `npm run lint` | Static checks |
+| `npm run db:build` | Regenerate `supabase/setup.sql` after changing the schema or demo data |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## How it fits together
 
-## Deploy on Vercel
+- `app/api`: API routes. Each is wrapped by `lib/server/http.ts` (sign-in check, errors, activity log).
+- `lib/server/store.ts`: all data access, with a Supabase and an in-memory version.
+- `lib/server/engine.ts`: scoring and answers. Only ever receives permission-filtered documents.
+- `lib/server/seed`: demo content.
+- `../supabase/schema.sql`: tables, constraints, and `visible_documents()`, the permission boundary.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Before using real data
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Sign-in is a demo:** anyone can pick any account, including the admin. Add Google SSO first.
+- **Connectors are simulated:** nothing syncs from Slack, Drive, or GitHub yet.
+- **Answers are curated text and keyword matching,** not an AI model.

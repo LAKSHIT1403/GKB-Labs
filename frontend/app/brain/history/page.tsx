@@ -3,14 +3,13 @@
 import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
 import AppShell from "@/components/AppShell";
-import AnswerPanel from "@/components/AnswerPanel";
-import ResultCard from "@/components/ResultCard";
+import TurnView from "@/components/TurnView";
 import Button from "@/components/Button";
-import { useApp } from "@/lib/app-context";
+import { useApp, useWorkspace } from "@/lib/app-context";
 
 function HistoryApp() {
-  const { turns, clearTurns } = useApp();
-  const sorted = turns.slice().reverse();
+  const { clearHistory } = useApp();
+  const { turns } = useWorkspace();
 
   return (
     <main className="flex-1 flex flex-col">
@@ -22,17 +21,17 @@ function HistoryApp() {
               Query history
             </h1>
             <p className="text-body-md text-on-primary-mute">
-              {turns.length} {turns.length === 1 ? "query" : "queries"} this session.
+              {turns.length} {turns.length === 1 ? "query" : "queries"}, newest first.
             </p>
           </div>
           {turns.length > 0 && (
-            <Button variant="ghost-dark" size="sm" onClick={clearTurns}>
+            <Button variant="ghost-dark" size="sm" onClick={clearHistory}>
               Clear all
             </Button>
           )}
         </div>
 
-        {sorted.length === 0 ? (
+        {turns.length === 0 ? (
           <div className="card-night-soft p-6 flex flex-col gap-3">
             <p className="text-body-md text-ink-mute">
               Nothing here yet. Questions and searches you run show up in this list so you can find them again.
@@ -43,25 +42,7 @@ function HistoryApp() {
           </div>
         ) : (
           <div className="flex flex-col gap-10">
-            {sorted.map((turn) =>
-              turn.mode === "ask" ? (
-                <AnswerPanel turn={turn} key={turn.id} />
-              ) : (
-                <div key={turn.id} className="flex flex-col gap-4">
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-micro-cap text-on-primary-mute">
-                      Search results for <span className="text-on-primary">&ldquo;{turn.query}&rdquo;</span>
-                    </span>
-                    <span className="text-caption text-ink-mute">{turn.results.length} results</span>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {turn.results.map((r) => (
-                      <ResultCard result={r} key={r.doc.id} query={turn.query} />
-                    ))}
-                  </div>
-                </div>
-              )
-            )}
+            {turns.map((turn) => <TurnView turn={turn} key={turn.id} />)}
           </div>
         )}
       </div>

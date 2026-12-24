@@ -4,10 +4,10 @@ import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
 import AppShell from "@/components/AppShell";
 import AnswerPanel from "@/components/AnswerPanel";
-import { useApp } from "@/lib/app-context";
+import { useWorkspace } from "@/lib/app-context";
 
 function SavedApp() {
-  const { savedTurns } = useApp();
+  const { savedTurns } = useWorkspace();
 
   return (
     <main className="flex-1 flex flex-col">

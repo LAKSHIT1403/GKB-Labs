@@ -1,7 +1,9 @@
 import { FeedbackEntry } from "./types";
 
 function csvEscape(value: string): string {
-  if (/[",\n]/.test(value)) {
+  // Text starting with these would run as a formula in Excel or Sheets.
+  if (/^[=+\-@\t\r]/.test(value)) value = `'${value}`;
+  if (/[",\r\n]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`;
   }
   return value;

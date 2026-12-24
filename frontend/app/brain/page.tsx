@@ -5,19 +5,9 @@ import { useRouter } from "next/navigation";
 import AuthGuard from "@/components/AuthGuard";
 import AppShell from "@/components/AppShell";
 import StatTile from "@/components/StatTile";
-import { useApp } from "@/lib/app-context";
-import { COMPANY, DEPARTMENTS, DOCS } from "@/lib/mockData";
-import { filterByAccess } from "@/lib/search";
-
-function timeAgo(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.round(diffMs / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.round(hrs / 24)}d ago`;
-}
+import { useWorkspace } from "@/lib/app-context";
+import { COMPANY } from "@/lib/constants";
+import { timeAgo } from "@/lib/time";
 
 const QUICK_ACTIONS = [
   { href: "/brain/ask", title: "Ask a question", body: "Start a new chat with GKB Brain.", glyph: "?" },
@@ -27,16 +17,14 @@ const QUICK_ACTIONS = [
 ];
 
 function DashboardApp() {
-  const { user, turns, feedback, connectors, viewAsUser } = useApp();
+  const { user, turns, feedbackStats, connectors, departments, visibleDocs, totalDocs } = useWorkspace();
   const router = useRouter();
 
   const askTurns = turns.filter((t) => t.mode === "ask");
-  const helpfulCount = feedback.filter((f) => f.helpful).length;
-  const helpfulRate = feedback.length ? Math.round((helpfulCount / feedback.length) * 100) : null;
+  const helpfulRate = feedbackStats.total ? Math.round((feedbackStats.helpful / feedbackStats.total) * 100) : null;
   const connectedCount = connectors.filter((c) => c.status === "connected").length;
-  const visibleDocs = filterByAccess(DOCS, viewAsUser.email);
   const knowledgeGaps = askTurns.filter((t) => !t.confident).length;
-  const recent = turns.slice().reverse().slice(0, 4);
+  const recent = turns.slice(0, 4);
 
   return (
     <main className="flex-1">
@@ -45,7 +33,7 @@ function DashboardApp() {
           <div className="flex flex-col gap-2">
             <span className="badge-accent text-micro-cap w-fit">{COMPANY.name} · Knowledge Brain</span>
             <h1 className="text-display-lg" style={{ fontSize: 30 }}>
-              Welcome back, {user?.name?.split(" ")[0]}.
+              Welcome back, {user.name.split(" ")[0]}.
             </h1>
             <p className="text-body-md text-on-primary-mute max-w-[520px]">{COMPANY.mission}</p>
           </div>
@@ -57,12 +45,12 @@ function DashboardApp() {
         <section className="flex flex-col gap-5">
           <h2 className="text-micro-cap text-on-primary-mute">Your workspace</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatTile label="Documents you can see" value={`${visibleDocs.length}`} hint={`of ${DOCS.length} indexed`} accent />
-            <StatTile label="Questions asked" value={askTurns.length} hint="this session" />
+            <StatTile label="Documents you can see" value={visibleDocs} hint={`of ${totalDocs} indexed`} accent />
+            <StatTile label="Questions asked" value={askTurns.length} hint="in your history" />
             <StatTile
               label="Answer helpfulness"
               value={helpfulRate !== null ? `${helpfulRate}%` : "—"}
-              hint={`${feedback.length} rated`}
+              hint={`${feedbackStats.total} rated by you`}
             />
             <StatTile label="Connectors live" value={`${connectedCount}/${connectors.length}`} hint="Slack, Drive, GitHub" />
           </div>
@@ -83,8 +71,8 @@ function DashboardApp() {
           </div>
         </section>
 
-        <section className="grid gap-8 lg:grid-cols-[1.3fr_1fr]">
-          <div className="flex flex-col gap-5">
+        <section className="grid grid-cols-1 gap-8 lg:grid-cols-[1.3fr_1fr]">
+          <div className="flex flex-col gap-5 min-w-0">
             <div className="flex items-baseline justify-between">
               <h2 className="text-micro-cap text-on-primary-mute">Recent activity</h2>
               <Link href="/brain/history" className="text-caption text-accent hover:underline">
@@ -126,20 +114,16 @@ function DashboardApp() {
 
             {knowledgeGaps > 0 && (
               <div className="badge-warm text-caption w-fit">
-                {knowledgeGaps} question{knowledgeGaps === 1 ? "" : "s"} this session had no confident answer
+                {knowledgeGaps} question{knowledgeGaps === 1 ? "" : "s"} in your history had no confident answer
               </div>
             )}
           </div>
 
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-5 min-w-0">
             <h2 className="text-micro-cap text-on-primary-mute">Browse by department</h2>
             <div className="flex flex-col gap-2">
-              {DEPARTMENTS.map((d) => {
-                const count = filterByAccess(
-                  DOCS.filter((doc) => doc.department === d.name),
-                  viewAsUser.email
-                ).length;
-                if (count === 0) return null;
+              {departments.map((d) => {
+                if (d.count === 0) return null;
                 return (
                   <Link
                     key={d.name}
@@ -147,7 +131,7 @@ function DashboardApp() {
                     className="flex items-center justify-between gap-3 px-4 py-3 rounded-xs border border-hairline-dark hover:border-accent transition-colors"
                   >
                     <span className="text-body-md text-on-primary">{d.name}</span>
-                    <span className="text-caption text-ink-mute">{count}</span>
+                    <span className="text-caption text-ink-mute">{d.count}</span>
                   </Link>
                 );
               })}

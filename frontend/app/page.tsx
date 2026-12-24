@@ -1,21 +1,35 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/lib/app-context";
 import Button from "@/components/Button";
+import Notice from "@/components/Notice";
+import { messageOf } from "@/lib/api";
 
 export default function LandingPage() {
-  const { signedIn, hydrated, signIn } = useApp();
+  const { boot, bootError, refresh, signIn } = useApp();
   const router = useRouter();
+  const [email, setEmail] = useState("ada@gkblabs.com");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const signedIn = !!boot?.user;
+  const accounts = boot && !boot.user ? boot.demoUsers : [];
 
   useEffect(() => {
-    if (hydrated && signedIn) router.replace("/brain");
-  }, [hydrated, signedIn, router]);
+    if (signedIn) router.replace("/brain");
+  }, [signedIn, router]);
 
-  function handleSignIn() {
-    signIn();
-    router.push("/brain");
+  async function handleSignIn(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await signIn(email);
+    } catch (err) {
+      setError(messageOf(err));
+      setBusy(false);
+    }
   }
 
   return (
@@ -45,13 +59,35 @@ export default function LandingPage() {
             five threads, or losing a decision no one can find again.
           </p>
           <div className="animate-fade-up" style={{ animationDelay: "180ms" }}>
-            <Button variant="ghost-dark" onClick={handleSignIn}>
-              <GoogleGlyph />
-              Sign in with Google
-            </Button>
+            {bootError ? (
+              <Notice title="Can't reach the workspace" body={bootError} onRetry={refresh} />
+            ) : (
+              <form onSubmit={handleSignIn} className="flex flex-col sm:flex-row gap-3 sm:items-end">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-micro-cap text-on-primary-mute">Explore as</span>
+                  <select
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    disabled={accounts.length === 0}
+                    className="bg-canvas-night border border-hairline-dark rounded-full px-4 py-2.5 text-body-md text-on-primary focus:outline-none focus:border-accent sm:min-w-[320px]"
+                  >
+                    {accounts.length === 0 && <option value={email}>Loading accounts…</option>}
+                    {accounts.map((u) => (
+                      <option key={u.id} value={u.email}>
+                        {u.name} · {u.title}{u.role === "admin" ? " (admin)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button type="submit" disabled={busy || signedIn || accounts.length === 0}>
+                  {busy || signedIn ? "Opening" : "Enter demo"}
+                </Button>
+              </form>
+            )}
+            {error && <p className="text-caption text-negative mt-3" role="alert">{error}</p>}
           </div>
           <p className="text-caption text-ink-mute animate-fade-up" style={{ animationDelay: "220ms" }}>
-            GKB Labs Workspace account required · Engineering &amp; Product pilot
+            Demo sign-in, no password. Each person sees only the documents they have access to.
           </p>
         </div>
 
@@ -100,31 +136,5 @@ function Feature({ eyebrow, title, body }: { eyebrow: string; title: string; bod
       </h3>
       <p className="text-body-md text-on-primary-mute">{body}</p>
     </div>
-  );
-}
-
-function GoogleGlyph() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden fill="none">
-      <path
-        d="M22 12.2c0-.7-.06-1.4-.18-2H12v3.8h5.6a4.8 4.8 0 0 1-2.08 3.15v2.6h3.36C20.9 18 22 15.4 22 12.2Z"
-        fill="currentColor"
-      />
-      <path
-        d="M12 22c2.7 0 4.96-.9 6.62-2.42l-3.36-2.6c-.94.63-2.14 1-3.26 1-2.5 0-4.62-1.7-5.38-3.98H3.16v2.66A10 10 0 0 0 12 22Z"
-        fill="currentColor"
-        opacity="0.7"
-      />
-      <path
-        d="M6.62 13.99a5.9 5.9 0 0 1 0-3.98V7.35H3.16a10 10 0 0 0 0 9.3l3.46-2.66Z"
-        fill="currentColor"
-        opacity="0.45"
-      />
-      <path
-        d="M12 6.02c1.47 0 2.79.5 3.83 1.5l2.87-2.87A9.7 9.7 0 0 0 12 2 10 10 0 0 0 3.16 7.35l3.46 2.66C7.38 7.73 9.5 6.02 12 6.02Z"
-        fill="currentColor"
-        opacity="0.85"
-      />
-    </svg>
   );
 }

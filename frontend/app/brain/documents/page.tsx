@@ -1,14 +1,15 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import AuthGuard from "@/components/AuthGuard";
 import AppShell from "@/components/AppShell";
 import ResultCard from "@/components/ResultCard";
-import { useApp } from "@/lib/app-context";
-import { DEPARTMENTS, DOCS } from "@/lib/mockData";
-import { filterByAccess } from "@/lib/search";
-import { Department, SourceType } from "@/lib/types";
+import LoadingState from "@/components/LoadingState";
+import Notice from "@/components/Notice";
+import { api, messageOf } from "@/lib/api";
+import { useWorkspace } from "@/lib/app-context";
+import { Department, KnowledgeDoc, SourceType } from "@/lib/types";
 
 const SOURCES: { id: SourceType; label: string }[] = [
   { id: "slack", label: "Slack" },
@@ -17,13 +18,25 @@ const SOURCES: { id: SourceType; label: string }[] = [
 ];
 
 function DocumentsApp() {
-  const { viewAsUser } = useApp();
+  const { departments } = useWorkspace();
+  const [docs, setDocs] = useState<KnowledgeDoc[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const searchParams = useSearchParams();
   const [query, setQuery] = useState("");
   const [dept, setDept] = useState<Department | "all">((searchParams.get("dept") as Department) || "all");
   const [source, setSource] = useState<SourceType | "all">("all");
 
-  const visibleDocs = useMemo(() => filterByAccess(DOCS, viewAsUser.email), [viewAsUser.email]);
+  useEffect(() => {
+    let current = true;
+    api<{ documents: KnowledgeDoc[] }>("/api/documents")
+      .then((d) => current && setDocs(d.documents))
+      .catch((e) => current && setError(messageOf(e)));
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  const visibleDocs = useMemo(() => docs ?? [], [docs]);
 
   const filtered = useMemo(() => {
     return visibleDocs.filter((doc) => {
@@ -31,7 +44,7 @@ function DocumentsApp() {
       if (source !== "all" && doc.source !== source) return false;
       if (query.trim()) {
         const q = query.toLowerCase();
-        if (!doc.title.toLowerCase().includes(q) && !doc.snippet.toLowerCase().includes(q) && !doc.tags.some((t) => t.includes(q))) {
+        if (!doc.title.toLowerCase().includes(q) && !doc.snippet.toLowerCase().includes(q) && !doc.author.toLowerCase().includes(q) && !doc.tags.some((t) => t.includes(q))) {
           return false;
         }
       }
@@ -39,7 +52,7 @@ function DocumentsApp() {
     });
   }, [visibleDocs, dept, source, query]);
 
-  const deptsInScope = DEPARTMENTS.filter((d) => visibleDocs.some((doc) => doc.department === d.name));
+  const deptsInScope = departments.filter((d) => d.count > 0);
 
   return (
     <main className="flex-1">
@@ -50,8 +63,7 @@ function DocumentsApp() {
             Documents
           </h1>
           <p className="text-body-md text-on-primary-mute">
-            {visibleDocs.length} document{visibleDocs.length === 1 ? "" : "s"} you have access to, across Slack,
-            Drive, and GitHub.
+            {docs ? `${filtered.length} of ${docs.length} documents you can open.` : "Everything you can open, from every connected source."}
           </p>
         </div>
 
@@ -59,6 +71,7 @@ function DocumentsApp() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            aria-label="Filter documents"
             placeholder="Filter by title, snippet, or tag…"
             className="w-full bg-canvas-night-soft border border-hairline-dark rounded-md px-4 py-3 text-body-lg text-on-primary placeholder:text-ink-mute focus:outline-none focus:border-accent transition-colors"
           />
@@ -110,7 +123,11 @@ function DocumentsApp() {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {error ? (
+          <Notice title="Can't load documents" body={error} />
+        ) : !docs ? (
+          <LoadingState label="Loading documents" />
+        ) : filtered.length === 0 ? (
           <p className="text-body-md text-ink-mute">No documents match those filters.</p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

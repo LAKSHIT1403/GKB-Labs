@@ -1,13 +1,16 @@
-import { QUESTION_GROUPS } from "@/lib/search";
+"use client";
+
+import { useWorkspace } from "@/lib/app-context";
 
 export default function EmptyState({ onPick }: { onPick: (q: string) => void }) {
+  const { questionGroups } = useWorkspace();
   return (
     <div className="flex flex-col gap-6 py-2">
-      {QUESTION_GROUPS.map((group) => (
+      {questionGroups.map((group) => (
         <div key={group.label} className="flex flex-col gap-3">
           <span className="text-micro-cap text-on-primary-mute">{group.label}</span>
           <div className="flex flex-wrap gap-2">
-            {group.questions.map((q) => (
+            {group.questions.slice(0, 4).map((q) => (
               <button
                 key={q}
                 onClick={() => onPick(q)}

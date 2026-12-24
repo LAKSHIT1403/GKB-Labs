@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { useApp } from "@/lib/app-context";
+import { useApp, useWorkspace } from "@/lib/app-context";
 import Button from "./Button";
 import ToastStack from "./Toast";
 import ThemeToggle from "./ThemeToggle";
@@ -11,11 +11,12 @@ import CommandPalette from "./CommandPalette";
 
 function NavLink({ href, label, onClick }: { href: string; label: string; onClick?: () => void }) {
   const pathname = usePathname();
-  const active = pathname === href;
+  const active = pathname === href || (href !== "/brain" && pathname.startsWith(`${href}/`));
   return (
     <Link
       href={href}
       onClick={onClick}
+      aria-current={active ? "page" : undefined}
       className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xs text-body-md transition-colors ${
         active ? "bg-on-primary text-canvas-night" : "text-on-primary-mute hover:bg-canvas-night-soft hover:text-on-primary"
       }`}
@@ -26,11 +27,11 @@ function NavLink({ href, label, onClick }: { href: string; label: string; onClic
 }
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const { user, signOut, setPaletteOpen, savedTurns } = useApp();
-  const router = useRouter();
+  const { signOut, setPaletteOpen } = useApp();
+  const { user, savedTurns, mode } = useWorkspace();
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full w-full">
       <div className="px-4 py-6">
         <Link href="/brain" onClick={onNavigate} className="text-button-cap tracking-[1.5px]">
           GKB&nbsp;BRAIN
@@ -47,7 +48,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <span aria-hidden>⌕</span>
             Search…
           </span>
-          <kbd className="text-caption border border-hairline-dark rounded-xs px-1.5">⌘K</kbd>
+          <kbd className="text-caption border border-hairline-dark rounded-xs px-1.5">Ctrl K</kbd>
         </button>
       </div>
 
@@ -61,33 +62,34 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <NavLink href="/brain/history" label="Query history" onClick={onNavigate} />
         </div>
 
-        {user?.role === "admin" && (
+        {user.role === "admin" && (
           <div className="flex flex-col gap-1">
             <span className="text-micro-cap text-ink-mute px-3 mb-1">Admin</span>
-            <NavLink href="/admin" label="Pilot overview" onClick={onNavigate} />
+            <NavLink href="/admin" label="Admin console" onClick={onNavigate} />
           </div>
         )}
       </nav>
 
       <div className="px-3 py-4 border-t border-hairline-dark flex flex-col gap-3">
+        <p className="px-1 flex items-center gap-2 text-caption text-ink-mute" title={mode === "demo" ? "Add your Supabase key to keep changes after a restart" : "Data is stored in Supabase"}>
+          <span className={`w-2 h-2 rounded-full ${mode === "demo" ? "bg-warm" : "bg-positive"}`} aria-hidden />
+          {mode === "demo" ? "Demo storage (resets)" : "Supabase connected"}
+        </p>
         <ThemeToggle />
         <div className="flex items-center gap-2.5 px-1">
           <span className="w-8 h-8 shrink-0 rounded-full border border-hairline-dark flex items-center justify-center text-[11px] font-semibold">
-            {user?.avatarInitials}
+            {user.avatarInitials}
           </span>
           <div className="min-w-0">
-            <p className="text-body-md text-on-primary truncate">{user?.name}</p>
-            <p className="text-caption text-ink-mute truncate">{user?.email}</p>
+            <p className="text-body-md text-on-primary truncate">{user.name}</p>
+            <p className="text-caption text-ink-mute truncate">{user.email}</p>
           </div>
         </div>
         <Button
           variant="ghost-dark"
           size="sm"
           className="w-full"
-          onClick={() => {
-            signOut();
-            router.push("/");
-          }}
+          onClick={signOut}
         >
           Sign out
         </Button>
@@ -102,7 +104,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex-1 flex min-h-[100svh]">
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex md:w-64 shrink-0 border-r border-hairline-dark bg-canvas-night">
+      <aside className="hidden md:flex md:w-64 shrink-0 sticky top-0 h-[100svh] border-r border-hairline-dark bg-canvas-night">
         <SidebarContent />
       </aside>
 
