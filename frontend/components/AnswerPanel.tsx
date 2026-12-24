@@ -4,31 +4,8 @@ import FeedbackControls from "./FeedbackControls";
 import ConfidenceMeter from "./ConfidenceMeter";
 import SaveButton from "./SaveButton";
 import CopyButton from "./CopyButton";
+import RichText from "./RichText";
 import RelatedQuestions from "./RelatedQuestions";
-
-function CitedText({ text, turnId }: { text: string; turnId: string }) {
-  const parts = text.split(/(\[\d+\])/g);
-  return (
-    <p className="text-body-lg text-on-primary leading-relaxed">
-      {parts.map((part, i) => {
-        const match = part.match(/^\[(\d+)\]$/);
-        if (match) {
-          const n = match[1];
-          return (
-            <a
-              key={i}
-              href={`#src-${turnId}-${n}`}
-              className="inline-flex items-center justify-center align-super mx-0.5 w-4 h-4 text-[10px] font-bold rounded-full border border-on-primary-mute text-on-primary-mute hover:bg-accent hover:text-white hover:border-accent transition-colors no-underline"
-            >
-              {n}
-            </a>
-          );
-        }
-        return <span key={i}>{part}</span>;
-      })}
-    </p>
-  );
-}
 
 export default function AnswerPanel({
   turn,
@@ -37,9 +14,9 @@ export default function AnswerPanel({
   turn: ConversationTurn;
   onFollowUp?: (query: string) => void;
 }) {
-  const citedResults = turn.results.filter((r) => turn.citedDocIds.includes(r.doc.id));
+  const citedResults = turn.citedDocIds.flatMap((id) => turn.results.find((r) => r.doc.id === id) ?? []);
   const otherResults = turn.results.filter((r) => !turn.citedDocIds.includes(r.doc.id));
-  const plainAnswer = (turn.answer ?? "").replace(/\[\d+\]/g, "").trim();
+  const plainAnswer = (turn.answer ?? "").replace(/\s*\[\d+\]/g, "").trim();
 
   return (
     <div className="animate-fade-up flex flex-col gap-6">
@@ -48,14 +25,23 @@ export default function AnswerPanel({
         <h2 className="text-body-lg font-semibold text-on-primary">{turn.query}</h2>
       </div>
 
-      {turn.confident ? (
+      {turn.unavailable ? (
+        <div className="card-night-soft p-5 md:p-6 border-dashed flex flex-col items-start gap-3">
+          <p className="text-body-md text-on-primary-mute">
+            This answer is hidden because you can&apos;t currently open one of its sources. Access may have changed, or the source may be disconnected.
+          </p>
+          <SaveButton turn={turn} />
+        </div>
+      ) : turn.confident ? (
         <>
           <div className="card-night-soft p-5 md:p-6 flex flex-col gap-4">
             <div className="flex items-start justify-between gap-4 flex-wrap">
               <span className="text-micro-cap text-on-primary-mute">GKB Brain answer</span>
               <ConfidenceMeter score={turn.confidenceScore} />
             </div>
-            <CitedText text={turn.answer ?? ""} turnId={turn.id} />
+            <p className="text-body-lg text-on-primary">
+              <RichText text={turn.answer ?? ""} citeHref={(n) => `#src-${turn.id}-${n}`} />
+            </p>
             <div className="flex items-center gap-4 pt-1">
               <SaveButton turn={turn} />
               <CopyButton text={plainAnswer} />
@@ -75,7 +61,7 @@ export default function AnswerPanel({
             </div>
           )}
 
-          <FeedbackControls question={turn.query} />
+          <FeedbackControls queryId={turn.id} />
 
           {onFollowUp && <RelatedQuestions currentQuery={turn.query} onPick={onFollowUp} />}
 
@@ -101,8 +87,7 @@ export default function AnswerPanel({
               <ConfidenceMeter score={turn.confidenceScore} />
             </div>
             <p className="text-body-lg text-on-primary-mute">
-              I couldn&apos;t find a confident answer to that in the connected sources. Here are the closest
-              matches — one of them may still help.
+              I couldn&apos;t find a confident answer in the sources you have access to, so I won&apos;t guess.
             </p>
           </div>
 
@@ -117,12 +102,11 @@ export default function AnswerPanel({
             </div>
           ) : (
             <p className="text-body-md text-ink-mute">
-              No matching content in Slack, Drive, or GitHub for this pilot team yet. Try rephrasing, or a
-              broader term.
+              Nothing you have access to matches this. Try rephrasing, or use a broader term.
             </p>
           )}
 
-          <FeedbackControls question={turn.query} />
+          <FeedbackControls queryId={turn.id} />
 
           {onFollowUp && <RelatedQuestions currentQuery={turn.query} onPick={onFollowUp} />}
         </>

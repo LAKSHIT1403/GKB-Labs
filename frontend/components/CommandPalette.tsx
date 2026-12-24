@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useApp } from "@/lib/app-context";
-import { scoreDocs } from "@/lib/search";
+import { useApp, useWorkspace } from "@/lib/app-context";
+import { api } from "@/lib/api";
+import { KnowledgeDoc } from "@/lib/types";
 import SourceIcon from "./SourceIcon";
 
 interface NavCommand {
@@ -26,7 +27,7 @@ const NAV_COMMANDS: NavCommand[] = [
  * Mounted only while the palette is open (see CommandPalette below), so its
  * query/activeIndex state is always fresh on open — no reset-on-open effect needed.
  */
-function PaletteModal({ viewerEmail, onClose }: { viewerEmail: string; onClose: () => void }) {
+function PaletteModal({ isAdmin, onClose }: { isAdmin: boolean; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -38,21 +39,36 @@ function PaletteModal({ viewerEmail, onClose }: { viewerEmail: string; onClose: 
 
   const navMatches = useMemo(
     () =>
-      query.trim()
-        ? NAV_COMMANDS.filter((c) => c.label.toLowerCase().includes(query.toLowerCase()))
-        : NAV_COMMANDS,
-    [query]
+      NAV_COMMANDS.filter(
+        (c) => (isAdmin || c.href !== "/admin") && c.label.toLowerCase().includes(query.trim().toLowerCase())
+      ),
+    [query, isAdmin]
   );
 
-  const docMatches = useMemo(() => {
-    if (!query.trim()) return [];
-    return scoreDocs(query, viewerEmail).slice(0, 5);
-  }, [query, viewerEmail]);
+  const [found, setFound] = useState<{ query: string; docs: KnowledgeDoc[] }>({ query: "", docs: [] });
+  const term = query.trim();
+
+  useEffect(() => {
+    if (!term) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      api<{ documents: KnowledgeDoc[] }>(`/api/documents?q=${encodeURIComponent(term)}`)
+        .then((d) => current && setFound({ query: term, docs: d.documents.slice(0, 5) }))
+        .catch(() => current && setFound({ query: term, docs: [] }));
+    }, 150);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [term]);
+
+  const docMatches = useMemo(() => (term ? found.docs : []), [term, found]);
+  const searching = term !== "" && found.query !== term;
 
   const flatItems = useMemo(
     () => [
       ...navMatches.map((c) => ({ type: "nav" as const, command: c })),
-      ...docMatches.map((r) => ({ type: "doc" as const, result: r })),
+      ...docMatches.map((doc) => ({ type: "doc" as const, doc })),
     ],
     [navMatches, docMatches]
   );
@@ -60,13 +76,8 @@ function PaletteModal({ viewerEmail, onClose }: { viewerEmail: string; onClose: 
   function activate(index: number) {
     const item = flatItems[index];
     if (!item) return;
-    if (item.type === "nav") {
-      router.push(item.command.href);
-      onClose();
-    } else {
-      window.open(item.result.doc.url, "_blank", "noopener,noreferrer");
-      onClose();
-    }
+    router.push(item.type === "nav" ? item.command.href : `/brain/documents/${item.doc.id}`);
+    onClose();
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -85,10 +96,10 @@ function PaletteModal({ viewerEmail, onClose }: { viewerEmail: string; onClose: 
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center pt-[12vh] px-4">
       <div className="overlay-scrim" onClick={onClose} aria-hidden />
-      <div className="relative w-full max-w-[560px] card-night-soft shadow-none animate-fade-up overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-label="Quick search" className="relative w-full max-w-[560px] card-night-soft shadow-none animate-fade-up overflow-hidden">
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-hairline-dark">
           <span className="text-body-lg text-accent" aria-hidden>
-            ⌘
+            ⌕
           </span>
           <input
             ref={inputRef}
@@ -98,6 +109,7 @@ function PaletteModal({ viewerEmail, onClose }: { viewerEmail: string; onClose: 
               setActiveIndex(0);
             }}
             onKeyDown={handleKeyDown}
+            aria-label="Search documents or jump to a page"
             placeholder="Search documents or jump to a page…"
             className="flex-1 bg-transparent outline-none text-body-lg text-on-primary placeholder:text-ink-mute"
           />
@@ -108,7 +120,7 @@ function PaletteModal({ viewerEmail, onClose }: { viewerEmail: string; onClose: 
 
         <div className="max-h-[360px] overflow-y-auto py-2">
           {flatItems.length === 0 && (
-            <p className="px-4 py-6 text-body-md text-ink-mute text-center">No matches.</p>
+            <p className="px-4 py-6 text-body-md text-ink-mute text-center">{searching ? "Searching…" : "No matches."}</p>
           )}
 
           {navMatches.length > 0 && (
@@ -136,19 +148,19 @@ function PaletteModal({ viewerEmail, onClose }: { viewerEmail: string; onClose: 
           {docMatches.length > 0 && (
             <div className="px-2 mt-1">
               <span className="text-micro-cap text-ink-mute px-2 block mt-1 mb-1">Documents</span>
-              {docMatches.map((r) => {
-                const index = flatItems.findIndex((i) => i.type === "doc" && i.result.doc.id === r.doc.id);
+              {docMatches.map((doc) => {
+                const index = flatItems.findIndex((i) => i.type === "doc" && i.doc.id === doc.id);
                 return (
                   <button
-                    key={r.doc.id}
+                    key={doc.id}
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => activate(index)}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xs text-left transition-colors ${
                       activeIndex === index ? "bg-accent/15 text-on-primary" : "text-on-primary-mute"
                     }`}
                   >
-                    <SourceIcon source={r.doc.source} showLabel={false} />
-                    <span className="text-body-md truncate">{r.doc.title}</span>
+                    <SourceIcon source={doc.source} showLabel={false} />
+                    <span className="text-body-md truncate">{doc.title}</span>
                   </button>
                 );
               })}
@@ -161,7 +173,8 @@ function PaletteModal({ viewerEmail, onClose }: { viewerEmail: string; onClose: 
 }
 
 export default function CommandPalette() {
-  const { user, viewAsUser, paletteOpen, setPaletteOpen } = useApp();
+  const { paletteOpen, setPaletteOpen } = useApp();
+  const { user } = useWorkspace();
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -176,7 +189,7 @@ export default function CommandPalette() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [paletteOpen, setPaletteOpen]);
 
-  if (!paletteOpen || !user) return null;
+  if (!paletteOpen) return null;
 
-  return <PaletteModal viewerEmail={viewAsUser.email} onClose={() => setPaletteOpen(false)} />;
+  return <PaletteModal isAdmin={user.role === "admin"} onClose={() => setPaletteOpen(false)} />;
 }

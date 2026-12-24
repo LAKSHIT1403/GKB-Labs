@@ -20,45 +20,41 @@ Current stage: **v1 / MVP build**, scoped for a pilot team (~20–40 users), not
 | Layer | Choice |
 |---|---|
 | Frontend | React / Next.js |
-| Backend / API | Node.js or Python (FastAPI) |
-| Search index | Hybrid: vector DB (e.g., Pinecone/Weaviate) + keyword index |
-| AI / answering | RAG: retrieve top-k chunks → LLM with a strict "answer only from provided context, cite sources" prompt |
-| Auth | Google Workspace SSO (OAuth/OIDC) |
-| Connectors (v1) | Slack, Google Drive/Docs, + GitHub *or* Confluence/Notion (confirm which with pilot team before building) |
+| Backend / API | Next.js route handlers (`frontend/app/api`) |
+| Database | Supabase Postgres, server-only access (`supabase/schema.sql`); in-memory demo data when no key is set |
+| Search index | Now: keyword scoring (`frontend/lib/server/engine.ts`). Target: hybrid with vector search |
+| AI / answering | Now: curated answers with citations, no LLM. Target: RAG: retrieve top-k chunks → LLM with a strict "answer only from provided context, cite sources" prompt |
+| Auth | Now: passwordless DEMO sign-in, not safe for real data. Target: Google Workspace SSO (OAuth/OIDC) |
+| Connectors (v1) | Now: simulated. Target: Slack, Google Drive/Docs, + GitHub *or* Confluence/Notion (confirm which with pilot team before building) |
 | Hosting | GKB Labs' existing cloud provider / DevOps patterns |
 
 Update this table as real decisions are locked in — it should always reflect what the code actually does, not just what was proposed.
 
-## Repo structure (proposed — update once the layout is real)
+## Repo structure
 
 ```
-/frontend        # Next.js app: search/ask UI, admin console
-/backend
-  /api           # HTTP layer, auth, request handling
-  /connectors    # One module per source integration (slack, gdrive, github)
-  /indexing      # Sync jobs, chunking, embedding pipeline
-  /rag           # Retrieval + prompt construction + answer generation
+/frontend
+  /app             # Pages, plus /app/api route handlers
+  /components
+  /lib/server      # http (auth, logging), store (data access), engine (answers), seed (demo data)
+  /tests           # Answer quality and permission tests
+/supabase
+  schema.sql       # Source of truth for the database
+  setup.sql        # GENERATED: schema + demo data, pasted into the Supabase SQL editor
 /docs
-  PRD_v1.md            # MVP scope, acceptance criteria, milestones
-  feature_blueprint.md # Full long-term feature vision (post-MVP reference)
+  PRD_v1.md        # MVP scope, acceptance criteria, milestones
 ```
 
 ## Commands
 
-Fill these in as the project is scaffolded — keep this section accurate, it's the first thing to check before running anything.
+Run from `frontend/`:
 
 ```bash
-# Install
-<package manager install command>
-
-# Run locally
-<dev server command>
-
-# Test
-<test command>
-
-# Lint / format
-<lint command>
+npm install
+npm run dev
+npm test
+npm run lint && npm run typecheck
+npm run db:build   # after editing schema.sql or lib/server/seed
 ```
 
 ## Conventions

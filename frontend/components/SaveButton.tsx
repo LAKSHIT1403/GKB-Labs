@@ -4,7 +4,7 @@ import { useApp } from "@/lib/app-context";
 import { ConversationTurn } from "@/lib/types";
 
 export default function SaveButton({ turn }: { turn: ConversationTurn }) {
-  const { isSaved, toggleSaved, showToast } = useApp();
+  const { isSaved, toggleSaved } = useApp();
   const saved = isSaved(turn.id);
 
   return (
@@ -12,10 +12,7 @@ export default function SaveButton({ turn }: { turn: ConversationTurn }) {
       type="button"
       aria-label={saved ? "Remove from saved" : "Save this answer"}
       aria-pressed={saved}
-      onClick={() => {
-        toggleSaved(turn);
-        showToast(saved ? "Removed from saved answers." : "Saved — find it under Saved.");
-      }}
+      onClick={() => toggleSaved(turn)}
       className={`star-btn ${saved ? "is-saved" : ""} flex items-center gap-1.5 text-caption`}
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8">

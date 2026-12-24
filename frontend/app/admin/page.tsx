@@ -4,26 +4,54 @@ import AuthGuard from "@/components/AuthGuard";
 import AppShell from "@/components/AppShell";
 import ConnectorCard from "@/components/ConnectorCard";
 import Button from "@/components/Button";
-import { useApp } from "@/lib/app-context";
-import { CURRENT_USER, DOCS, PILOT_USERS } from "@/lib/mockData";
-import { filterByAccess } from "@/lib/search";
+import ActivityLogTable from "@/components/ActivityLogTable";
+import LoadingState from "@/components/LoadingState";
+import Notice from "@/components/Notice";
+import { useCallback, useEffect, useState } from "react";
+import { api, messageOf } from "@/lib/api";
+import { useApp, useWorkspace } from "@/lib/app-context";
 import { downloadFeedbackCsv } from "@/lib/csv";
+import { timeAgo } from "@/lib/time";
+import { AdminData } from "@/lib/types";
 
-function timeAgo(iso: string | null): string {
-  if (!iso) return "Never";
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.round(diffMs / 60000);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.round(hrs / 24)}d ago`;
+function AdminLoader() {
+  const [data, setData] = useState<AdminData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      api<AdminData>("/api/admin")
+        .then((d) => {
+          setData(d);
+          setError(null);
+        })
+        .catch((e) => setError(messageOf(e))),
+    []
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (data) return <AdminConsole data={data} reload={load} />;
+  return (
+    <main className="flex-1 grid place-items-center px-5">
+      {error ? <Notice title="Can't load the admin console" body={error} onRetry={load} /> : <LoadingState label="Loading admin console" />}
+    </main>
+  );
 }
 
-function AdminConsole() {
-  const { connectors, feedback, turns, viewAsUser, setViewAsEmail, showToast } = useApp();
+function AdminConsole({ data, reload }: { data: AdminData; reload: () => Promise<void> }) {
+  const { setViewAs, showToast } = useApp();
+  const { user: me, viewAs, connectors, totalDocs } = useWorkspace();
+  const { users, feedback, gaps, logs } = data;
+  const preview = users.find((u) => u.email === viewAs.email);
+
+  async function setViewAsEmail(email: string) {
+    await setViewAs(email);
+    await reload();
+  }
   const helpfulCount = feedback.filter((f) => f.helpful).length;
   const helpfulRate = feedback.length ? Math.round((helpfulCount / feedback.length) * 100) : null;
-  const gaps = turns.filter((t) => t.mode === "ask" && !t.confident);
 
   return (
     <main className="flex-1">
@@ -34,7 +62,7 @@ function AdminConsole() {
             Pilot overview
           </h1>
           <p className="text-body-md text-on-primary-mute max-w-[640px]">
-            Connect the pilot team&apos;s sources, watch sync health, and review answer feedback — v1 scope only.
+            Manage sources, check what each person can see, and review feedback and activity. Connections are simulated in this demo.
           </p>
         </div>
 
@@ -45,7 +73,7 @@ function AdminConsole() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {connectors.map((c) => (
-              <ConnectorCard connector={c} key={c.id} />
+              <ConnectorCard connector={c} key={c.id} onChange={reload} />
             ))}
           </div>
         </section>
@@ -55,8 +83,7 @@ function AdminConsole() {
             <div>
               <h2 className="text-micro-cap text-on-primary-mute">Permission inheritance</h2>
               <p className="text-caption text-ink-mute mt-1">
-                Preview Ask GKB Brain as another pilot user — results are filtered to what they can already see
-                in the source systems, never more.
+                Preview the app as someone else. You only see documents that both of you can open.
               </p>
             </div>
           </div>
@@ -64,13 +91,13 @@ function AdminConsole() {
             <label className="flex flex-col gap-1.5 flex-1">
               <span className="text-micro-cap text-on-primary-mute">Viewing as</span>
               <select
-                value={viewAsUser.email}
+                value={viewAs.email}
                 onChange={(e) => setViewAsEmail(e.target.value)}
                 className="bg-canvas-night border border-hairline-dark rounded-xs px-3 py-2.5 text-body-md text-on-primary focus:outline-none focus:border-on-primary"
               >
-                {PILOT_USERS.map((u) => (
+                {users.map((u) => (
                   <option key={u.id} value={u.email}>
-                    {u.name} ({u.role}){u.email === CURRENT_USER.email ? " — you" : ""}
+                    {u.name} ({u.role}){u.email === me.email ? " — you" : ""}
                   </option>
                 ))}
               </select>
@@ -78,12 +105,12 @@ function AdminConsole() {
             <div className="text-caption text-ink-mute sm:text-right">
               Sees{" "}
               <span className="text-on-primary font-semibold">
-                {filterByAccess(DOCS, viewAsUser.email).length}
+                {preview?.visibleDocs ?? 0}
               </span>{" "}
-              of {DOCS.length} indexed documents
+              of {totalDocs} documents
             </div>
-            {viewAsUser.email !== CURRENT_USER.email && (
-              <Button variant="ghost-dark" size="sm" onClick={() => setViewAsEmail(CURRENT_USER.email)}>
+            {viewAs.email !== me.email && (
+              <Button variant="ghost-dark" size="sm" onClick={() => setViewAsEmail(me.email)}>
                 Reset to me
               </Button>
             )}
@@ -93,7 +120,7 @@ function AdminConsole() {
         <section className="flex flex-col gap-5">
           <div className="flex items-baseline justify-between">
             <h2 className="text-micro-cap text-on-primary-mute">Pilot users</h2>
-            <span className="text-caption text-ink-mute">{PILOT_USERS.length} users</span>
+            <span className="text-caption text-ink-mute">{users.length} users</span>
           </div>
           <div className="card-night-soft overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[640px]">
@@ -108,7 +135,7 @@ function AdminConsole() {
                 </tr>
               </thead>
               <tbody>
-                {PILOT_USERS.map((u) => (
+                {users.map((u) => (
                   <tr key={u.id} className="border-b border-hairline-dark last:border-0">
                     <td className="px-5 py-3 text-body-md flex items-center gap-2.5">
                       <span className="w-7 h-7 rounded-full border border-hairline-dark flex items-center justify-center text-[11px] font-semibold shrink-0">
@@ -128,7 +155,7 @@ function AdminConsole() {
                     </td>
                     <td className="px-5 py-3 text-caption text-ink-mute">{timeAgo(u.lastActive)}</td>
                     <td className="px-5 py-3 text-right">
-                      {viewAsUser.email === u.email ? (
+                      {viewAs.email === u.email ? (
                         <span className="text-micro-cap text-on-primary">Viewing</span>
                       ) : (
                         <button
@@ -151,13 +178,13 @@ function AdminConsole() {
           <div>
             <h2 className="text-micro-cap text-on-primary-mute">Knowledge gaps</h2>
             <p className="text-caption text-ink-mute mt-1">
-              Questions this session that got &ldquo;no confident answer&rdquo; — the v1.1 backlog signal.
+              Questions with no confident answer. These show what to document next.
             </p>
           </div>
 
           {gaps.length === 0 ? (
             <div className="card-night-soft p-6">
-              <p className="text-body-md text-ink-mute">No knowledge gaps yet this session.</p>
+              <p className="text-body-md text-ink-mute">No knowledge gaps yet.</p>
             </div>
           ) : (
             <div className="card-night-soft overflow-x-auto">
@@ -172,7 +199,7 @@ function AdminConsole() {
                 <tbody>
                   {gaps.map((t) => (
                     <tr key={t.id} className="border-b border-hairline-dark last:border-0">
-                      <td className="px-5 py-3 text-body-md">{t.query}</td>
+                      <td className="px-5 py-3 text-body-md max-w-[420px] break-words">{t.query}</td>
                       <td className="px-5 py-3 text-body-md text-on-primary-mute">{t.askedAsEmail}</td>
                       <td className="px-5 py-3 text-caption text-ink-mute whitespace-nowrap">
                         {new Date(t.timestamp).toLocaleString()}
@@ -231,7 +258,7 @@ function AdminConsole() {
                 <tbody>
                   {feedback.map((f) => (
                     <tr key={f.id} className="border-b border-hairline-dark last:border-0 align-top">
-                      <td className="px-5 py-3 text-body-md max-w-[280px]">{f.question}</td>
+                      <td className="px-5 py-3 text-body-md max-w-[280px] break-words">{f.question}</td>
                       <td className="px-5 py-3">
                         <span
                           className={`text-micro-cap rounded-full px-2.5 py-1 border ${
@@ -241,7 +268,7 @@ function AdminConsole() {
                           {f.helpful ? "Helpful" : "Not helpful"}
                         </span>
                       </td>
-                      <td className="px-5 py-3 text-body-md text-on-primary-mute max-w-[240px]">
+                      <td className="px-5 py-3 text-body-md text-on-primary-mute max-w-[240px] break-words">
                         {f.comment ?? "—"}
                       </td>
                       <td className="px-5 py-3 text-caption text-ink-mute whitespace-nowrap">
@@ -254,6 +281,14 @@ function AdminConsole() {
             </div>
           )}
         </section>
+
+        <section className="flex flex-col gap-5">
+          <div>
+            <h2 className="text-micro-cap text-on-primary-mute">Activity log</h2>
+            <p className="text-caption text-ink-mute mt-1">Who did what, and when. Shows the latest {logs.length} entries.</p>
+          </div>
+          <ActivityLogTable logs={logs} />
+        </section>
       </div>
     </main>
   );
@@ -263,7 +298,7 @@ export default function AdminPage() {
   return (
     <AuthGuard requireAdmin>
       <AppShell>
-        <AdminConsole />
+        <AdminLoader />
       </AppShell>
     </AuthGuard>
   );

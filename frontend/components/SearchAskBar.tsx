@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, forwardRef, useEffect, useState } from "react";
-import { isQuestionLike } from "@/lib/search";
+import { isQuestionLike } from "@/lib/text";
 import Button from "./Button";
 
 type Mode = "ask" | "search";
@@ -64,16 +64,15 @@ const SearchAskBar = forwardRef<HTMLInputElement, Props>(function SearchAskBar(
         <input
           ref={ref}
           autoFocus={autoFocus}
+          maxLength={500}
+          aria-label={mode === "ask" ? "Ask a question" : "Search documents"}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={
             placeholder ?? (mode === "ask" ? "Ask GKB Brain a question…" : "Search Slack, Drive, GitHub…")
           }
-          className="flex-1 bg-transparent outline-none text-body-lg text-on-primary placeholder:text-ink-mute"
+          className="flex-1 min-w-0 bg-transparent outline-none text-body-lg text-on-primary placeholder:text-ink-mute"
         />
-        <kbd className="hidden sm:inline text-caption text-ink-mute border border-hairline-dark rounded-xs px-1.5 py-0.5">
-          ⌘K
-        </kbd>
         <Button type="submit" variant="ghost-dark" size="sm" disabled={!value.trim() || loading}>
           {loading ? "Working" : mode === "ask" ? "Ask" : "Search"}
         </Button>
